@@ -508,7 +508,7 @@ export class Fire extends AkairoClient {
   setReadyPresence() {
     this.user.setPresence({
       status: "online",
-      activities: [
+            activities: !process.env.STATUS_TEXT ? [] : [
         {
           name: "Custom Status",
           state: process.env.STATUS_TEXT || "self-hosted Fire",
