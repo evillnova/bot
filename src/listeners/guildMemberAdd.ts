@@ -1,6 +1,5 @@
 import { FireMember } from "@fire/lib/extensions/guildmember";
 import { FireTextChannel } from "@fire/lib/extensions/textchannel";
-import { DiscoveryUpdateOp } from "@fire/lib/interfaces/stats";
 import {
   ActionLogTypes,
   MemberLogTypes,
@@ -9,9 +8,6 @@ import {
 } from "@fire/lib/util/constants";
 import { LanguageKeys } from "@fire/lib/util/language";
 import { Listener } from "@fire/lib/util/listener";
-import { Message } from "@fire/lib/ws/Message";
-import { MessageUtil } from "@fire/lib/ws/util/MessageUtil";
-import { EventType } from "@fire/lib/ws/util/constants";
 import { Snowflake } from "discord-api-types/globals";
 import {
   PermissionFlagsBits,
@@ -34,37 +30,6 @@ export default class GuildMemberAdd extends Listener {
   }
 
   async exec(member: FireMember) {
-    if (member.guild.isPublic() && this.client.manager.ws?.open)
-      // send discovery update for realtime member counts
-      this.client.manager.ws?.send(
-        MessageUtil.encode(
-          new Message(EventType.DISCOVERY_UPDATE, {
-            op: DiscoveryUpdateOp.SYNC,
-            guilds: [member.guild.getDiscoverableData()],
-          })
-        )
-      );
-
-    if (this.client.manager.state.subscribed.includes(member.id))
-      this.client.manager.ws?.send(
-        MessageUtil.encode(
-          new Message(EventType.SUBSCRIBED_GUILD_CREATE, {
-            id: member.id,
-            guild: {
-              id: member.guild.id,
-              name: member.guild.name,
-              icon: member.guild.icon,
-              banner: member.guild.banner,
-              owner: false,
-              features: member.guild.features,
-              permissions: member.permissions.bitfield.toString(),
-              approximate_member_count: member.guild.memberCount,
-              approximate_presence_count:
-                member.guild.approximatePresenceCount ?? 2,
-            } as RESTAPIPartialCurrentUserGuild,
-          })
-        )
-      );
 
     // This will check permissions & whether
     // dehoist/decancer is enabled so no need for checks here

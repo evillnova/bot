@@ -1,15 +1,11 @@
 import { FireMember } from "@fire/lib/extensions/guildmember";
 import { FireTextChannel } from "@fire/lib/extensions/textchannel";
-import { DiscoveryUpdateOp } from "@fire/lib/interfaces/stats";
 import {
   constants,
   CouponType,
   MemberLogTypes,
 } from "@fire/lib/util/constants";
 import { Listener } from "@fire/lib/util/listener";
-import { Message } from "@fire/lib/ws/Message";
-import { EventType } from "@fire/lib/ws/util/constants";
-import { MessageUtil } from "@fire/lib/ws/util/MessageUtil";
 import { Snowflake } from "discord-api-types/globals";
 import { Formatters, MessageEmbed, ThreadChannel } from "discord.js";
 
@@ -26,48 +22,8 @@ export default class GuildMemberRemove extends Listener {
   }
 
   async exec(member: FireMember) {
-    if (member.guild.isPublic() && this.client.manager.ws?.open)
-      this.client.manager.ws?.send(
-        MessageUtil.encode(
-          new Message(EventType.DISCOVERY_UPDATE, {
-            op: DiscoveryUpdateOp.SYNC,
-            guilds: [member.guild.getDiscoverableData()],
-          })
-        )
-      );
 
-    if (this.client.manager.state.subscribed.includes(member.id))
-      this.client.manager.ws?.send(
-        MessageUtil.encode(
-          new Message(EventType.SUBSCRIBED_GUILD_DELETE, {
-            id: member.id,
-            guild: {
-              id: member.guild.id,
-            },
-          })
-        )
-      );
 
-    if (
-      member.guild?.id == this.client.config.fireGuildId &&
-      member.settings.has("premium.coupon")
-    ) {
-      const deleted = await this.client.util
-        .deleteSpecialCoupon(member)
-        .catch(() => false);
-      if (!deleted)
-        this.client.sentry.captureEvent({
-          level: "error",
-          message: "Failed to delete premium special coupon",
-          user: {
-            id: member.id,
-            username: member.user.toString(),
-          },
-          tags: {
-            couponType: member.settings.get<CouponType>("premium.coupon"),
-          },
-        });
-    }
 
     const tickets = member.guild.tickets;
     for (const channel of tickets) {

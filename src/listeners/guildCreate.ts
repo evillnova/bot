@@ -1,11 +1,7 @@
 import { FireGuild } from "@fire/lib/extensions/guild";
 import { FireUser } from "@fire/lib/extensions/user";
-import { DiscoveryUpdateOp } from "@fire/lib/interfaces/stats";
 import { Listener } from "@fire/lib/util/listener";
 import { GuildSettings } from "@fire/lib/util/settings";
-import { Message } from "@fire/lib/ws/Message";
-import { EventType } from "@fire/lib/ws/util/constants";
-import { MessageUtil } from "@fire/lib/ws/util/MessageUtil";
 
 export default class GuildCreate extends Listener {
   constructor() {
@@ -41,15 +37,5 @@ export default class GuildCreate extends Listener {
         guild.memberCount
       } members, owned by ${owner ?? "an unknown user"} (${guild.ownerId})`
     );
-
-    if (guild.isPublic() && this.client.manager.ws?.open)
-      this.client.manager.ws.send(
-        MessageUtil.encode(
-          new Message(EventType.DISCOVERY_UPDATE, {
-            op: DiscoveryUpdateOp.ADD,
-            guilds: [guild.getDiscoverableData()],
-          })
-        )
-      );
   }
 }

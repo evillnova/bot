@@ -12,9 +12,6 @@ import { Command } from "@fire/lib/util/command";
 import { GuildTextChannel } from "@fire/lib/util/constants";
 import { messageConverter } from "@fire/lib/util/converters";
 import { Language } from "@fire/lib/util/language";
-import { Message } from "@fire/lib/ws/Message";
-import { EventType } from "@fire/lib/ws/util/constants";
-import { MessageUtil } from "@fire/lib/ws/util/MessageUtil";
 import { Constants as AkairoConstants } from "discord-akairo";
 import { Snowflake } from "discord-api-types/globals";
 import { PermissionFlagsBits } from "discord-api-types/v9";
@@ -104,13 +101,6 @@ export default class Quote extends Command {
       if (!channel) {
         // we likely don't have access to it, so we'll quote the converted message
         // and we'll just use the snapshot as our content
-        const shard = this.client.util.getShard(reference.guildId);
-        if (!(this.client.options.shards as number[]).includes(shard))
-          return this.forwardCrossClusterQuote(message, {
-            guild_id: convertedMessage.guildId,
-            channel_id: convertedMessage.channelId,
-            message_id: convertedMessage.id,
-          });
         await this.quoteWithCommandEvents(
           message,
           convertedMessage,
@@ -167,90 +157,6 @@ export default class Quote extends Command {
     }
   }
 
-  async forwardCrossClusterQuote(
-    message: FireMessage,
-    quote: MessageLinkMatch
-  ) {
-    const shard = this.client.util.getShard(quote.guild_id);
-    const webhook = await this.client.util.getQuoteWebhookURL(
-      message.channel as GuildTextChannel,
-      message.hasInteractiveComponents()
-    );
-    this.console.log("Forwarding cross-cluster quote", {
-      user: `${message.author} (${message.author.id})`,
-      guild: message.guild ? `${message.guild} (${message.guild.id})` : "N/A",
-      source: `${quote.guild_id}/${quote.channel_id}/${quote.message_id}`,
-      destination: `${message.guild.id}/${
-        "parent" in message.channel
-          ? message.channel.parentId
-          : message.channel.id
-      }${
-        message.channel instanceof ThreadChannel
-          ? `?thread_id=${message.channel.id}`
-          : ""
-      }`,
-      shard,
-    });
-    this.client.manager.ws.send(
-      MessageUtil.encode(
-        new Message(EventType.CROSS_CLUSTER_QUOTE, {
-          shard,
-          quoter: message.author.id,
-          webhook,
-          message: quote,
-          destination: {
-            nsfw: (message.channel as GuildTextChannel)?.nsfw || false,
-            permissions: message.guild
-              ? message.member?.permissions.bitfield.toString() || "0"
-              : "0",
-            guild_id: message.guild?.id,
-            source: message.source,
-            id: message.channelId,
-          } as PartialQuoteDestination,
-          quoterMessageId: message.id,
-          debug:
-            quote.channel == "debug." || process.env.NODE_ENV == "development",
-        })
-      )
-    );
-  }
-
-  returnCrossClusterQuote(
-    destination: PartialQuoteDestination,
-    quote: MessageLinkMatch,
-    quoter: Snowflake,
-    webhook: {
-      id: Snowflake;
-      token: string;
-      threadId?: Snowflake;
-    },
-    quoterMessageId: Snowflake
-  ) {
-    const shard = this.client.util.getShard(destination.guild_id);
-    this.console.log(
-      "Returning cross cluster quote due to forwarded message on another cluster",
-      {
-        quoter,
-        quote,
-        shard,
-      }
-    );
-    this.client.manager.ws.send(
-      MessageUtil.encode(
-        new Message(EventType.CROSS_CLUSTER_QUOTE, {
-          shard,
-          quoter,
-          webhook,
-          message: quote,
-          destination,
-          quoterMessageId,
-          debug:
-            quote.channel == "debug." || process.env.NODE_ENV == "development",
-        })
-      )
-    );
-  }
-
   async quoteWithCommandEvents(
     context: FireMessage | CrossClusterQuoteContext,
     message: FireMessage,
@@ -278,29 +184,6 @@ export default class Quote extends Command {
           args,
           returnVal
         );
-
-        if (debug?.length)
-          this.client.manager.writeToInflux([
-            {
-              measurement: "commands",
-              tags: {
-                type: "debug",
-                command: "quote",
-                cluster: this.client.manager.id.toString(),
-                shard: message.shard.toString(),
-                user_id: message.author.id, // easier to query tag
-                guild_id: message.guildId ?? "N/A",
-              },
-              fields: {
-                type: "debug",
-                command: "quote",
-                guild: message.source,
-                user: `${message.author} (${message.author.id})`,
-                message_id: message.id,
-                debug: debug.join(", "),
-              },
-            },
-          ]);
       })
       .catch((error: Error) =>
         this.client.commandHandler.emit(

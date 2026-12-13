@@ -4,9 +4,6 @@ import { Command } from "@fire/lib/util/command";
 import { Language } from "@fire/lib/util/language";
 import { Listener } from "@fire/lib/util/listener";
 import { Module } from "@fire/lib/util/module";
-import { Message } from "@fire/lib/ws/Message";
-import { MessageUtil } from "@fire/lib/ws/util/MessageUtil";
-import { EventType } from "@fire/lib/ws/util/constants";
 import { Argument } from "discord-akairo";
 import { PermissionFlagsBits } from "discord-api-types/v9";
 import {
@@ -30,12 +27,6 @@ export default class AdminUnload extends Command {
           readableType: "command|language|listener|module",
           autocomplete: true,
           required: true,
-          default: null,
-        },
-        {
-          id: "broadcast",
-          match: "flag",
-          flag: "--broadcast",
           default: null,
         },
       ],
@@ -86,39 +77,12 @@ export default class AdminUnload extends Command {
     message: FireMessage,
     args: {
       module?: Command | Language | Listener | Module;
-      broadcast?: string;
     }
   ) {
     if (!args.module) return;
     try {
-      if (this.client.manager.ws)
-        this.client.manager.ws.send(
-          MessageUtil.encode(
-            new Message(EventType.ADMIN_ACTION, {
-              user: `${message.author} (${message.author.id})`,
-              user_id: message.author.id,
-              // TODO: possibly rename to "source" rather than guild?
-              guild: message.source,
-              shard: message.shard,
-              action: `${args.module.handler.classToHandle.name} ${args.module.id} was reloaded`,
-            })
-          )
-        );
-      if (args.broadcast) {
-        this.client.manager.ws.send(
-          MessageUtil.encode(
-            new Message(EventType.LOAD_MODULE, {
-              name: args.module.id,
-              type: args.module.handler.classToHandle.name,
-              action: "unload",
-            })
-          )
-        );
-        return await message.react("📤");
-      } else {
-        args.module.remove();
+      args.module.remove();
         return await message.success("SLASH_COMMAND_HANDLE_SUCCESS");
-      }
     } catch {
       return await message.error("ERROR_CONTACT_SUPPORT");
     }

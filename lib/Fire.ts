@@ -37,10 +37,7 @@ import { timeTypeCaster } from "@fire/src/arguments/time";
 import { userSilentTypeCaster, userTypeCaster } from "@fire/src/arguments/user";
 import { userMemberTypeCaster } from "@fire/src/arguments/userMember";
 import { userMemberSnowflakeTypeCaster } from "@fire/src/arguments/userMemberSnowflake";
-import GuildUnavailable from "@fire/src/listeners/guildUnavailable";
-import AetherStats from "@fire/src/modules/aetherstats";
 import Sentry from "@sentry/node";
-import { VellumManager } from "@vellum-flags/sdk-node";
 import {
   AkairoClient,
   ArgumentTypeCaster,
@@ -51,7 +48,6 @@ import {
 import {
   APIGuildMember,
   ActivityType,
-  GatewayOpcodes,
   Snowflake,
 } from "discord-api-types/v9";
 import {
@@ -66,6 +62,9 @@ import { ratio } from "fuzzball";
 import i18next from "i18next";
 import { Client as PGClient, SSLMode, connect } from "ts-postgres";
 import { Manager } from "./Manager";
+import { experimentEnabled, owners } from "./util/local";
+import { loadSettings } from "./util/settings";
+import GuildUnavailable from "@fire/src/listeners/guildUnavailable";
 import { ApplicationCommandMessage } from "./extensions/appcommandmessage";
 import { ComponentMessage } from "./extensions/componentmessage";
 import { ContextCommandMessage } from "./extensions/contextcommandmessage";
@@ -82,9 +81,6 @@ import { Inhibitor } from "./util/inhibitor";
 import { Language, LanguageHandler } from "./util/language";
 import { Listener } from "./util/listener";
 import { Module, ModuleHandler } from "./util/module";
-import { Message } from "./ws/Message";
-import { MessageUtil } from "./ws/util/MessageUtil";
-import { EventType } from "./ws/util/constants";
 
 type ButtonHandler = (button: ComponentMessage) => Promise<any> | any;
 type ModalHandler = (modal: ModalMessage) => Promise<any> | any;
@@ -153,10 +149,8 @@ export class Fire extends AkairoClient {
   db: PGClient;
   dbPromise: ReturnType<typeof connect>;
 
-  vellum: VellumManager;
-
   constructor(manager: Manager, sentry?: typeof Sentry) {
-    super({ ...config.akairo, ...config.discord });
+    super({ ...config.akairo, ownerID: owners(), ...config.discord });
 
     // temp until akairo stops being weird and reverting itself
     this.clearInterval = clearInterval;
@@ -180,17 +174,13 @@ export class Fire extends AkairoClient {
     this.manager = manager;
     this.util = new Util(this);
 
-    this.vellum = new VellumManager({
-      apiUrl: `${constants.url.website}/api/vellum`,
-      refreshInterval: 300_000,
-    });
     this.aliases = new Collection();
 
     this.on("warn", (warning) => this.getLogger("Discord").warn(warning));
     this.on("error", (error) => this.getLogger("Discord").error(error.stack));
     this.on("ready", () => config.fire.readyMessage(this));
     this.nonceHandlers = new Collection();
-    this.on("raw", (r: any, shard: number) => {
+    this.on("raw", (r: any) => {
       if (
         this.rawReadyWait &&
         this.rawReadyResolve &&
@@ -198,11 +188,6 @@ export class Fire extends AkairoClient {
       )
         this.rawReadyResolve(this);
 
-      const aetherstats = this.getModule("aetherstats") as AetherStats;
-      if (!(shard in aetherstats.events)) aetherstats.events[shard] = {};
-      if (r.t && !(r.t in aetherstats.events[shard]))
-        aetherstats.events[shard][r.t] = 1;
-      else if (r.t) aetherstats.events[shard][r.t]++;
       if (r.d?.nonce && this.nonceHandlers.has(r.d.nonce)) {
         this.nonceHandlers.get(r.d.nonce)(r.d);
         this.nonceHandlers.delete(r.d.nonce);
@@ -212,35 +197,10 @@ export class Fire extends AkairoClient {
         r.t == Constants.WSEvents.GUILD_CREATE &&
         !r.d?.unavailable &&
         !!this.readyAt
-      ) {
-        const unavailableListener = this.getListener(
-          "guildUnavailable"
-        ) as GuildUnavailable;
-        let wasUnavailable = unavailableListener.unavailable.has(r.d.id);
-        if (wasUnavailable) unavailableListener.unavailable.delete(r.d.id);
-        const member = r.d.members.find(
-          (member: APIGuildMember) => member.user.id == this.user.id
-        ) as APIGuildMember;
-        this.manager.ws?.send(
-          MessageUtil.encode(
-            new Message(EventType.GUILD_CREATE, {
-              id: r.d.id,
-              name: r.d.name,
-              icon: r.d.icon,
-              vanity: r.d.vanity_url_code,
-              member,
-            })
-          )
-        );
-      } else if (
-        r.t == Constants.WSEvents.GUILD_DELETE &&
-        r.d.unavailable != false
       )
-        this.manager.ws?.send(
-          MessageUtil.encode(
-            new Message(EventType.GUILD_DELETE, { id: r.d.id })
-          )
-        );
+        (
+          this.getListener("guildUnavailable") as GuildUnavailable
+        ).unavailable.delete(r.d.id);
     });
 
     if (sentry) {
@@ -472,32 +432,15 @@ export class Fire extends AkairoClient {
     return this.db;
   }
 
-  private async initVellum() {
-    const projects = await this.db.query<{
-      name: string;
-      key: string;
-      refresh: number;
-      identifier: string;
-    }>("SELECT name, key, refresh, identifier FROM vellum_projects;");
-    for await (const project of projects) {
-      this.vellum.addProject(project.name, project.key, {
-        refreshInterval: project.refresh ?? 300_000,
-        identifierKey: project.identifier ?? "user_id",
-      });
-    }
-
-    await this.vellum.init();
-  }
-
   async login() {
-    if (!this.options.shards) this.options.shards = [this.manager.id || 0];
+    if (!this.options.shards) this.options.shards = [this.manager.id];
     await this.dbPromise; // ensure we're connected before logging in
     this.getLogger("Discord").warn(
       `Attempting to login on cluster ${this.manager.id} with shards [${(
         this.options.shards as number[]
       ).join(", ")}] (Total: ${this.options.shardCount}).`
     );
-    await Promise.all([this.initVellum(), this.loadAliases()]);
+    await Promise.all([loadSettings(this), this.loadAliases()]);
     this.commandHandler.modules.forEach((command: Command) => {
       if (
         command.guilds.length &&
@@ -544,70 +487,6 @@ export class Fire extends AkairoClient {
     return !!hasCommandUtil;
   }
 
-  // async loadExperiments() {
-  //   this.experiments = new Collection();
-  //   const experiments = await this.db
-  //     .query<{
-  //       id: bigint;
-  //       kind: "user" | "guild";
-  //       label: string;
-  //       buckets: number[];
-  //       active: boolean;
-  //       data: [string, number][];
-  //     }>("SELECT * FROM experiments;")
-  //     .catch(() => {});
-  //   if (!experiments) return;
-  //   for await (const experiment of experiments) {
-  //     const data: Experiment = {
-  //       hash: Number(experiment.id),
-  //       kind: experiment.kind,
-  //       id: experiment.label,
-  //       buckets: experiment.buckets,
-  //       active: experiment.active,
-  //       data: experiment.data ?? [],
-  //       filters: [],
-  //     };
-  //     data.buckets.unshift(0); // control bucket
-  //     this.experiments.set(data.hash, data);
-  //   }
-  //   const filters = await this.db.query<{
-  //     id: bigint;
-  //     bucket: number;
-  //     features: GuildFeatures[];
-  //     min_range: number | null;
-  //     max_range: number | null;
-  //     min_members: number | null;
-  //     max_members: number | null;
-  //     min_id: bigint | null;
-  //     max_id: bigint | null;
-  //     min_boosts: number | null;
-  //     max_boosts: number | null;
-  //     boost_tier: number | null;
-  //   }>("SELECT * FROM experimentfilters;");
-  //   for await (const filter of filters) {
-  //     const id = Number(filter.id);
-  //     const data = this.experiments.get(id);
-  //     data.filters.push({
-  //       bucket: filter.bucket,
-  //       features: filter.features ?? [],
-  //       min_range: filter.min_range ?? null,
-  //       max_range: filter.max_range ?? null,
-  //       min_members: filter.min_members ?? null,
-  //       max_members: filter.max_members ?? null,
-  //       min_id: filter.min_id?.toString() ?? null,
-  //       max_id: filter.max_id?.toString() ?? null,
-  //       min_boosts: filter.min_boosts ?? null,
-  //       max_boosts: filter.max_boosts ?? null,
-  //       boost_tier: filter.boost_tier ?? null,
-  //     });
-  //   }
-  // }
-
-  // refreshExperiments(experiments: Experiment[]) {
-  //   this.manager.ws?.send(
-  //     MessageUtil.encode(new Message(EventType.RELOAD_EXPERIMENTS, experiments))
-  //   );
-  // }
 
   async loadAliases() {
     this.aliases = new Collection();
@@ -627,53 +506,16 @@ export class Fire extends AkairoClient {
   }
 
   setReadyPresence() {
-    const now = +new Date();
-    delete this.options.presence;
-    this.ws.shards.forEach((shard) =>
-      shard.send({
-        op: GatewayOpcodes.PresenceUpdate,
-        d: {
-          since: now,
-          activities: [
-            {
-              name: "Custom Status",
-              state:
-                this.manager.ws && this.options.shardCount != 1
-                  ? `${constants.url.websiteDomain} | ${shard.id + 1}/${
-                      this.options.shardCount
-                    }`
-                  : constants.url.websiteDomain,
-              type: ActivityType.Custom,
-              created_at: now,
-            },
-          ],
-          status: "online",
-          afk: false,
+    this.user.setPresence({
+      status: "online",
+      activities: [
+        {
+          name: "Custom Status",
+          state: process.env.STATUS_TEXT || "self-hosted Fire",
+          type: "CUSTOM",
         },
-      })
-    );
-  }
-
-  setPartialOutageStatus() {
-    const now = +new Date();
-    this.ws.shards.forEach((shard) =>
-      shard.send({
-        op: GatewayOpcodes.PresenceUpdate,
-        d: {
-          since: now,
-          activities: [
-            {
-              name: "Custom Status",
-              state: "Some features unavailable...",
-              type: ActivityType.Custom,
-              created_at: now,
-            },
-          ],
-          status: "idle",
-          afk: false,
-        },
-      })
-    );
+      ],
+    });
   }
 
   setCustomStatus(
@@ -686,7 +528,7 @@ export class Fire extends AkairoClient {
       .filter((shard) => (shardIds.length ? shardIds.includes(shard.id) : true))
       .forEach((shard) =>
         shard.send({
-          op: GatewayOpcodes.PresenceUpdate,
+          op: 3,
           d: {
             since: since instanceof Date ? +since : since,
             activities: [

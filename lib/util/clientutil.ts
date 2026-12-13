@@ -1,3 +1,4 @@
+import { experimentEnabled, isOwnerId } from "@fire/lib/util/local";
 import sanitizer from "@aero/sanitizer";
 import { Fire } from "@fire/lib/Fire";
 import { FireGuild } from "@fire/lib/extensions/guild";
@@ -6,9 +7,6 @@ import { FireMessage } from "@fire/lib/extensions/message";
 import { FireUser } from "@fire/lib/extensions/user";
 import { PremiumData } from "@fire/lib/interfaces/premium";
 import { Channel, Video } from "@fire/lib/interfaces/youtube";
-import { Message } from "@fire/lib/ws/Message";
-import { MessageUtil } from "@fire/lib/ws/util/MessageUtil";
-import { EventType } from "@fire/lib/ws/util/constants";
 import centra from "centra";
 import { ClientUtil } from "discord-akairo";
 import { Snowflake } from "discord-api-types/globals";
@@ -145,36 +143,7 @@ interface MojangProfile {
   idDashed: string;
 }
 
-type SpecialCouponCreateResponse =
-  | {
-      success: false;
-      reason: LanguageKeys;
-    }
-  | {
-      success: true;
-      code: string;
-      expires: number;
-      amount: number;
-      products: string;
-    };
 
-type SpecialCouponDeleteResponse =
-  | { success: true }
-  | { success: false; reason: string };
-
-type SpecialCouponUpdateResponse =
-  | {
-      success: false;
-      reason: string;
-    }
-  | {
-      success: true;
-      code: string;
-      expires: number;
-      amount: number;
-      products: string;
-      reused?: true;
-    };
 
 export class Util extends ClientUtil {
   paginators: LimitedCollection<Snowflake, PaginatorInterface>;
@@ -251,11 +220,8 @@ export class Util extends ClientUtil {
   }
 
   async randomWord() {
-    const req = await centra(`${this.client.manager.REST_HOST}/v2/word/random`)
-      .header("User-Agent", this.client.manager.ua)
-      .send();
-    if (req.statusCode == 200) return req.body.toString();
-    else return "error";
+    const words = ["amber", "breeze", "comet", "ember", "forest", "harbor", "lantern", "maple", "meadow", "otter", "pebble", "quartz", "river", "spark", "willow", "zephyr"];
+    return words[Math.floor(Math.random() * words.length)];
   }
 
   getEmbedSize(embed: MessageEmbed | MessageEmbedOptions) {
@@ -480,40 +446,24 @@ export class Util extends ClientUtil {
   }
 
   async mcProfile(player: string, uuid?: string) {
-    if (!this.client.manager.REST_HOST)
-      throw new MojangAPIError("No REST host set", 500);
+    // asks Mojang directly
     const profileReq = await centra(
-      `${this.client.manager.REST_HOST}/v2/minecraft/uuid/${player}?checkUUID=${
-        uuid ?? "false"
-      }`
+      `https://api.mojang.com/users/profiles/minecraft/${encodeURIComponent(player)}`
     )
       .header("User-Agent", this.client.manager.ua)
       .send();
+    if (profileReq.statusCode == 404 || profileReq.statusCode == 204)
+      throw new ProfileNotFoundError();
+    else if (profileReq.statusCode != 200)
+      throw new MojangAPIError("Unknown error", profileReq.statusCode);
     const body = await profileReq.json();
-    if (profileReq.statusCode == 404) throw new ProfileNotFoundError();
-    else if (
-      profileReq.statusCode == 409 &&
-      "success" in body &&
-      body.success == false
-    )
+    const profile = {
+      ...body,
+      idDashed: this.addDashesToUUID(body.id),
+    } as MojangProfile;
+    if (uuid && uuid != profile.id && uuid != profile.idDashed)
       throw new UUIDConflictError(player, uuid);
-    else if (profileReq.statusCode == 409) {
-      // We should have a profile here, but the name will be different
-      if (
-        "name" in body &&
-        body.name != player &&
-        "id" in body &&
-        "idDashed" in body &&
-        (uuid == body.id || uuid == body.idDashed)
-      )
-        throw new ProfileConflictError(body as MojangProfile);
-      else throw new MojangAPIError("Conflict", 209);
-    } else if (profileReq.statusCode != 200)
-      throw new MojangAPIError(
-        body.error ?? "Unknown error",
-        profileReq.statusCode
-      );
-    else return body as MojangProfile;
+    return profile;
   }
 
   addDashesToUUID = (uuid: string) =>
@@ -790,7 +740,7 @@ export class Util extends ClientUtil {
   ) {
     if (!(command instanceof Command)) return false;
     else if (command.hidden && !context.author.isSuperuser()) return false;
-    else if (command.ownerOnly && this.client.ownerID != context.author.id)
+    else if (command.ownerOnly && !isOwnerId(context.author.id))
       return false;
     else if (command.superuserOnly && !context.author.isSuperuser())
       return false;
@@ -825,6 +775,7 @@ export class Util extends ClientUtil {
   }
 
   isSuperuser(user: Snowflake) {
+    if (isOwnerId(user)) return true;
     return (
       this.client.users.cache.has(user)
         ? (this.client.users.cache.get(user) as FireUser).settings
@@ -837,13 +788,7 @@ export class Util extends ClientUtil {
     id: string,
     projectName?: string
   ): boolean {
-    return this.client.vellum.isEnabled(
-      id,
-      {
-        user_id: user,
-      },
-      projectName
-    );
+    return experimentEnabled(id);
   }
 
   isBlacklisted(
@@ -891,15 +836,6 @@ export class Util extends ClientUtil {
       if (this.client.util.plonked.includes(user.id))
         await this.updateBlacklist(user, reason);
       else await this.insertBlacklist(user, reason);
-      this.client.manager.ws?.send(
-        MessageUtil.encode(
-          new Message(EventType.BLACKLIST_SYNC, {
-            id: this.client.manager.id,
-            user: user.id,
-            action: "blacklist",
-          })
-        )
-      );
       return true;
     } catch {
       return false;
@@ -909,15 +845,6 @@ export class Util extends ClientUtil {
   async unblacklist(user: FireMember | FireUser) {
     try {
       await this.deleteBlacklist(user);
-      this.client.manager.ws?.send(
-        MessageUtil.encode(
-          new Message(EventType.BLACKLIST_SYNC, {
-            id: this.client.manager.id,
-            user: user.id,
-            action: "unblacklist",
-          })
-        )
-      );
       return true;
     } catch {
       return false;
@@ -1254,104 +1181,6 @@ export class Util extends ClientUtil {
       );
     message.sentUpsell = true;
     return upsellEmbed;
-  }
-
-  async createSpecialCoupon(
-    member: FireMember
-  ): Promise<SpecialCouponCreateResponse> {
-    const code = this.getSpecialCouponEligibility(member);
-    if (!code) return { success: false, reason: "DISCOUNT_INELIGIBLE" };
-    return new Promise((resolve) => {
-      const nonce = SnowflakeUtil.generate();
-      this.client.manager.ws.handlers.set(nonce, resolve);
-      this.client.manager.ws.send(
-        MessageUtil.encode(
-          new Message(
-            EventType.SPECIAL_COUPON,
-            { action: "create", user: member.id, code },
-            nonce
-          )
-        )
-      );
-
-      setTimeout(() => {
-        // if still there, a response has not been received
-        if (this.client.manager.ws.handlers.has(nonce)) {
-          this.client.manager.ws.handlers.delete(nonce);
-          resolve({ success: false, reason: "COMMAND_ERROR_500" });
-        }
-      }, 30000);
-    });
-  }
-
-  async deleteSpecialCoupon(
-    user: FireUser | FireMember
-  ): Promise<SpecialCouponDeleteResponse> {
-    return new Promise((resolve) => {
-      const nonce = SnowflakeUtil.generate();
-      this.client.manager.ws.handlers.set(nonce, resolve);
-      this.client.manager.ws.send(
-        MessageUtil.encode(
-          new Message(
-            EventType.SPECIAL_COUPON,
-            { action: "remove", user: user.id },
-            nonce
-          )
-        )
-      );
-
-      setTimeout(() => {
-        // if still there, a response has not been received
-        if (this.client.manager.ws.handlers.has(nonce)) {
-          this.client.manager.ws.handlers.delete(nonce);
-          resolve({ success: false, reason: "internal_server_error" });
-        }
-      }, 30000);
-    });
-  }
-
-  async updateSpecialCoupon(
-    member: FireMember
-  ): Promise<SpecialCouponUpdateResponse> {
-    const code = this.getSpecialCouponEligibility(member);
-    if (!code) return { success: false, reason: "DISCOUNT_INELIGIBLE" };
-    const current = member.settings.get<CouponType>("premium.coupon");
-    if (current == code)
-      return { success: false, reason: "DISCOUNT_UNCHANGED" };
-    this.console.warn(
-      `Updating special coupon for ${member} (${member.id}) from ${current} to ${code}`
-    );
-    return new Promise((resolve) => {
-      const nonce = SnowflakeUtil.generate();
-      this.client.manager.ws.handlers.set(nonce, resolve);
-      this.client.manager.ws.send(
-        MessageUtil.encode(
-          new Message(
-            EventType.SPECIAL_COUPON,
-            { action: "update", user: member.id, code },
-            nonce
-          )
-        )
-      );
-
-      setTimeout(() => {
-        // if still there, a response has not been received
-        if (this.client.manager.ws.handlers.has(nonce)) {
-          this.client.manager.ws.handlers.delete(nonce);
-          resolve({ success: false, reason: "internal_server_error" });
-        }
-      }, 30000);
-    });
-  }
-
-  getSpecialCouponEligibility(member: FireMember) {
-    if (member.guild?.id != this.client.config.fireGuildId) return null;
-    const roles = member.roles.cache;
-    if (roles.has("620512846232551427") && roles.has("745392985151111338"))
-      return CouponType.BOOSTER_AND_SUB;
-    else if (roles.has("620512846232551427")) return CouponType.BOOSTER;
-    else if (roles.has("745392985151111338")) return CouponType.TWITCHSUB;
-    else if (roles.has("564061443448766464")) return CouponType.MEMBER;
   }
 
   isValidPasteURL(url: PasteURL) {

@@ -1,3 +1,4 @@
+import { isOwnerId } from "@fire/lib/util/local";
 import { ApplicationCommandMessage } from "@fire/lib/extensions/appcommandmessage";
 import { FireMessage } from "@fire/lib/extensions/message";
 import { Command } from "@fire/lib/util/command";
@@ -7,9 +8,6 @@ import {
   PaginatorEmbedInterface,
   WrappedPaginator,
 } from "@fire/lib/util/paginators";
-import { Message } from "@fire/lib/ws/Message";
-import { EventType } from "@fire/lib/ws/util/constants";
-import { MessageUtil } from "@fire/lib/ws/util/MessageUtil";
 import { Codeblock } from "@fire/src/arguments/codeblock";
 import { MessageEmbed } from "discord.js";
 import { inspect } from "util";
@@ -110,21 +108,12 @@ export default class Eval extends Command {
 
   async exec(
     message: FireMessage,
-    args: { code: Codeblock; async?: string; depth: number; broadcast?: string }
+    args: { code: Codeblock; async?: string; depth: number; }
   ) {
-    if (message.author.id != process.env.OWNER) return;
+    if (!isOwnerId(message.author.id)) return;
     if (!args.code?.content) return await message.error("EVAL_NO_CONTENT");
     await message.reactions.removeAll().catch(() => {});
-    if (args.broadcast) {
-      return this.client.manager.ws.send(
-        MessageUtil.encode(
-          new Message(EventType.BROADCAST_EVAL, {
-            messageId: message.id,
-            channelId: message.channelId,
-          })
-        )
-      );
-    }
+
     const { success, result, type } = await this.eval(message, args);
     if (message instanceof FireMessage)
       success
@@ -134,38 +123,7 @@ export default class Eval extends Command {
         : await message
             .react(this.client.util.useEmoji("error"))
             ?.catch(() => {});
-    if (this.client.manager.ws) {
-      let input: string, output: string;
-      try {
-        input = await this.client.util.haste(
-          args.code.content,
-          "eval.js",
-          { authorId: message.author.id, executedAt: new Date().toISOString() },
-          true
-        );
-        output = await this.client.util.haste(
-          result,
-          "evalResult.js",
-          { authorId: message.author.id, executedAt: new Date().toISOString() },
-          true
-        );
-      } catch {
-        input = "Unknown";
-        output = "Unknown";
-      }
-      this.client.manager.ws.send(
-        MessageUtil.encode(
-          new Message(EventType.ADMIN_ACTION, {
-            user: `${message.author} (${message.author.id})`,
-            user_id: message.author.id,
-            // TODO: possibly rename to "source" rather than guild?
-            guild: message.source,
-            shard: message.shard,
-            action: `Eval Command Ran. Input: ${input} | Output: ${output}`,
-          })
-        )
-      );
-    }
+
     if ((success && result == null) || result == "undefined")
       return message instanceof ApplicationCommandMessage &&
         message.sent != "message"

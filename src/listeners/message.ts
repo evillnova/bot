@@ -1,3 +1,4 @@
+import { imageScanThreads } from "@fire/lib/util/local";
 import { FireMessage, isMediaAttachment } from "@fire/lib/extensions/message";
 import { FireTextChannel } from "@fire/lib/extensions/textchannel";
 import { constants } from "@fire/lib/util/constants";
@@ -63,14 +64,6 @@ const safeDecodeURIComponent = (encodedURIComponent: string) => {
   }
 };
 
-const fourMediaThreads = {
-  "864592657572560958": "1492219223475490987",
-  "564052798044504084": "1493297332102365274",
-  "807302538558308352": "1493300768768262318",
-  "1431261946530889740": "1501163159023648889",
-  "1255986894513246280": "1501164234623680617",
-};
-const fourMediaDeletionGuilds = Object.keys(fourMediaThreads);
 const SCAM_KEYWORDS = [
   "mrbeast",
   "withdraw",
@@ -194,6 +187,7 @@ export default class Message extends Listener {
   }
 
   async randomBullshitGo(message: FireMessage) {
+    const fourMediaThreads = imageScanThreads();
     const attachmentsToCheck = (
       message.messageSnapshots.size
         ? message.messageSnapshots.first().attachments
@@ -221,7 +215,7 @@ export default class Message extends Listener {
       return await message.delete().catch(() => {});
     else if (
       process.env.NODE_ENV != "staging" &&
-      (fourMediaDeletionGuilds.includes(message.guildId) ||
+      (message.guildId in fourMediaThreads ||
         message.guild.settings.has("fourmediadeletion.thread")) &&
       !message.member.isModerator() &&
       attachmentsToCheck.size &&

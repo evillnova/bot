@@ -4,10 +4,8 @@ import { FireAPIApplicationCommand } from "@fire/lib/interfaces/interactions";
 import { Command } from "@fire/lib/util/command";
 import { getAllCommands, getCommands } from "@fire/lib/util/commandutil";
 import { Listener } from "@fire/lib/util/listener";
-import { Message } from "@fire/lib/ws/Message";
-import { MessageUtil } from "@fire/lib/ws/util/MessageUtil";
-import { EventType } from "@fire/lib/ws/util/constants";
 import {
+  APIEmoji,
   ApplicationCommandType,
   RESTPutAPIApplicationCommandsResult,
 } from "discord-api-types/v9";
@@ -40,17 +38,6 @@ export default class Ready extends Listener {
     >) {
       if (!guild.available) continue;
       const member = guild?.members.me as FireMember;
-      this.client.manager.ws?.send(
-        MessageUtil.encode(
-          new Message(EventType.GUILD_CREATE, {
-            id: guild.id,
-            name: guild.name,
-            icon: guild.icon,
-            vanity: guild.vanityURLCode,
-            member: member.toAPIMemberJSON(),
-          })
-        )
-      );
 
       clearInterval(guild.membersSearchTask);
       let membersSearchInterval: number = 300_000;
@@ -71,31 +58,14 @@ export default class Ready extends Listener {
 
     try {
       if (typeof process.send == "function") process.send("ready");
-      this.client.manager.ws?.send(
-        MessageUtil.encode(
-          new Message(EventType.READY_CLIENT, {
-            avatar: this.client.user.displayAvatarURL({
-              size: 4096,
-            }),
-            allCommands: getAllCommands(this.client),
-            commands: getCommands(this.client),
-            name: this.client.user.username,
-            id: this.client.manager.id,
-            env: process.env.NODE_ENV,
-            commit: this.client.manager.commit,
-          })
-        )
-      );
-      this.client.manager.ws?.send(
-        MessageUtil.encode(
-          new Message(
-            EventType.DISCOVERY_UPDATE,
-            this.client.util.getDiscoverableGuilds()
-          )
-        )
-      );
     } catch {}
-    this.client.manager.ready = true;
+    // the bot's own application emojis (upload ones with Fire's names to see icons)
+    const emojis = await this.client.req
+      .applications(this.client.application.id)
+      .emojis.get<{ items: APIEmoji[] }>()
+      .catch(() => ({ items: [] as APIEmoji[] }));
+    this.client.manager.state.appEmojis = emojis.items;
+
     this.client.setReadyPresence();
 
     for (const [, command] of this.client.commandHandler.modules as Collection<
@@ -114,16 +84,6 @@ export default class Ready extends Listener {
         );
     }
 
-    if (this.client.manager.id != 0)
-      return this.client.manager.ws?.send(
-        MessageUtil.encode(
-          new Message(
-            EventType.REFRESH_COMMANDS,
-            this.client.util.getCommandsV2()
-          )
-        )
-      );
-
     const appCommandsDirect = await this.client.req
       .applications(this.client.application.id)
       .commands.get<FireAPIApplicationCommand[]>({
@@ -131,7 +91,7 @@ export default class Ready extends Listener {
       })
       .catch(() => [] as FireAPIApplicationCommand[]);
 
-    if (appCommandsDirect.length || process.env.NODE_ENV == "development") {
+    {
       let commands: FireAPIApplicationCommand[] = appCommandsDirect
         .filter((cmd) => cmd.type != ApplicationCommandType.ChatInput)
         .map((cmd) => ({
@@ -205,27 +165,9 @@ export default class Ready extends Listener {
             }
           }
         }
-        this.client.manager.ws?.send(
-          MessageUtil.encode(
-            new Message(EventType.REFRESH_SLASH_COMMAND_IDS, {
-              commands: this.client.commandHandler.modules.map((command) => ({
-                id: command.id,
-                slashId: command.slashId,
-                slashIds: command.slashIds,
-              })),
-            })
-          )
-        );
       }
     }
 
-    return this.client.manager.ws?.send(
-      MessageUtil.encode(
-        new Message(
-          EventType.REFRESH_COMMANDS,
-          this.client.util.getCommandsV2()
-        )
-      )
-    );
+    return;
   }
 }

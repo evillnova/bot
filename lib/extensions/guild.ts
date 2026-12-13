@@ -1,3 +1,4 @@
+import { experimentEnabled } from "@fire/lib/util/local";
 import { Fire } from "@fire/lib/Fire";
 import { ReactionRoleData } from "@fire/lib/interfaces/rero";
 import {
@@ -133,7 +134,7 @@ export class FireGuild extends Guild {
   }
 
   get premium() {
-    return this.client.util?.premium.has(this.id);
+    return process.env.PREMIUM != "false";
   }
 
   get muteRole() {
@@ -1104,18 +1105,7 @@ export class FireGuild extends Guild {
   }
 
   hasExperiment(id: string, projectName?: string): boolean {
-    return this.client.vellum.isEnabled(
-      id,
-      {
-        guild_id: this.id,
-        boost_tier: BOOST_TIERS[this.premiumTier],
-        boost_count: this.premiumSubscriptionCount,
-        features: this.features,
-        member_count: this.memberCount,
-        presence_count: this.approximatePresenceCount,
-      },
-      projectName
-    );
+    return experimentEnabled(id);
   }
 
   areTicketsEnabled() {

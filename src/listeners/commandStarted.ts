@@ -52,6 +52,5 @@ export default class CommandStarted extends Listener {
             : "",
       },
     };
-    this.client.manager.writeToInflux([point]);
   }
 }

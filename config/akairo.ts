@@ -1,6 +1,5 @@
 import { AkairoOptions } from "discord-akairo";
-import { Snowflake } from "discord-api-types/globals";
 
 export const akairo: AkairoOptions = {
-  ownerID: process.env.OWNER as Snowflake,
+  // the owner list is read from OWNER once the .env file has loaded (lib/Fire.ts)
 };

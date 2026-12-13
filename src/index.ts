@@ -26,9 +26,6 @@ dotEnvExtended.load({
   errorOnRegex: true,
 });
 
-if (process.env.POD_NAME)
-  process.env.INSTANCE_ID = process.env.POD_NAME.split("-").at(1);
-
 import { Manager } from "@fire/lib/Manager";
 import { constants } from "@fire/lib/util/constants";
 import { getCommitHash } from "@fire/lib/util/gitUtils";
@@ -69,8 +66,7 @@ if (loadSentry) {
           "/webhooks/:id/:token"
         );
         return breadcrumb;
-      } else if (breadcrumb.data?.url?.includes("/api/vellum/sdk/config"))
-        return null;
+      }
 
       return breadcrumb;
     },

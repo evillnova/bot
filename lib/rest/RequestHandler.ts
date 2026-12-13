@@ -424,36 +424,10 @@ export class RequestHandler {
     };
     if (typeof request.options?.reason == "string")
       fields.reason = request.options.reason;
-    this.manager.client.manager.writeToInflux([
-      {
-        measurement: "requests",
-        tags: {
-          cluster: request.client.manager.id.toString(),
-          // TODO: maybe figure out if we can figure out the shard
-          // belonging to any item (guild, channel, message etc.) in the request
-        },
-        fields,
-      },
-    ]);
   }
 
   checkLatency(request: APIRequest, response?: centra.Response) {
     const latency = request.client.restPing;
-    this.manager.client.manager.writeToInflux([
-      {
-        measurement: "restLatency",
-        tags: {
-          cluster: request.client.manager.id.toString(),
-          route: request.options.route
-            .replace(discord.snowflake, ":id")
-            .replace(discord.webhookPartial, "$1/:id/:token")
-            .replace(discord.invitePartial, "invites/:code"),
-        },
-        fields: {
-          latency,
-        },
-      },
-    ]);
     const useHigher = !!(request.options.files && request.options.files.length);
     let type: "high" | "extreme";
     if (useHigher ? latency > 15000 : latency > 10000) type = "high";

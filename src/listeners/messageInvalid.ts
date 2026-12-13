@@ -200,16 +200,6 @@ export default class MessageInvalid extends Listener {
 
     const shards = this.client.options.shards as number[];
 
-    const crossClusterQuotes = matches.filter((quote) => {
-      const shard = this.client.util.getShard(quote.guild_id);
-      return !shards.includes(shard);
-    });
-
-    if (this.client.manager.ws?.open)
-      crossClusterQuotes.forEach((quote) =>
-        quoteCommand.forwardCrossClusterQuote(message, quote)
-      );
-
     const localQuotes = matches.filter((quote) => {
       const shard = this.client.util.getShard(quote.guild_id);
       return shards.includes(shard);

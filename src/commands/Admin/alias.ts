@@ -3,9 +3,6 @@ import { FireMessage } from "@fire/lib/extensions/message";
 import { FireUser } from "@fire/lib/extensions/user";
 import { Command } from "@fire/lib/util/command";
 import { Language } from "@fire/lib/util/language";
-import { Message } from "@fire/lib/ws/Message";
-import { MessageUtil } from "@fire/lib/ws/util/MessageUtil";
-import { EventType } from "@fire/lib/ws/util/constants";
 
 export default class AdminAlias extends Command {
   constructor() {
@@ -73,15 +70,6 @@ export default class AdminAlias extends Command {
       );
     if (current.length) this.client.aliases.set(user.id, current);
     else this.client.aliases.delete(user.id);
-
-    this.client.manager.ws?.send(
-      MessageUtil.encode(
-        new Message(EventType.ALIAS_SYNC, {
-          user: user.id,
-          aliases: current,
-        })
-      )
-    );
 
     return await message.success("SLASH_COMMAND_HANDLE_SUCCESS");
   }

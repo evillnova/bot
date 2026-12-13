@@ -169,6 +169,11 @@ export default class Appeals extends Command {
   }
 
   async run(command: ApplicationCommandMessage) {
+    // appeals are submitted through Fire's website, which a self-hosted bot doesn't have
+    return await command.error("APPEALS_SUBMIT_REQUEST_FAILED");
+  }
+
+  async openConfig(command: ApplicationCommandMessage) {
     const config = await this.getAppealsConfig(command.guild);
     const container = this.getAppealsContainer(command, config);
     return await command.channel.send({ components: [container] });
@@ -437,13 +442,9 @@ export default class Appeals extends Command {
             const req = await centra(
               "url" in file
                 ? file.url
-                : `${this.client.manager.REST_HOST}/v2/appeals/${data.appealId}/files/${file.fileId}`
+                : ""
             )
               .header("User-Agent", this.client.manager.ua)
-              .header(
-                "Authorization",
-                "url" in file ? undefined : process.env.WS_AUTH
-              )
               .timeout(10000)
               .send()
               .catch(() => {});

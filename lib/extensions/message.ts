@@ -181,12 +181,7 @@ export class FireMessage extends Message {
   }
 
   get premium() {
-    return (
-      this.client.util?.premium.has(this.guildId) ||
-      this.client.util?.premium.some(
-        (premium) => premium.user == this.author.id
-      )
-    );
+    return process.env.PREMIUM != "false";
   }
 
   get paginator() {
@@ -3132,28 +3127,6 @@ export class FireMessage extends Message {
           true,
           true
         );
-      this.client.manager.writeToInflux([
-        {
-          measurement: "phishing",
-          tags: {
-            user_id: this.author.id,
-            guild_id: this.guild.id,
-            cluster: this.client.manager.id.toString(),
-            shard: this.guild.shardId.toString(),
-          },
-          fields: {
-            guild: `${this.guild?.name} (${this.guild?.id})`,
-            user: `${this.author} (${this.author.id})`,
-            match,
-            content: this.content,
-            embeds: embedsHaste?.url,
-            embeds_raw: embedsHaste?.raw,
-            links: linkHaste?.url,
-            links_raw: linkHaste?.raw,
-            nonce: this.nonce ?? "none",
-          },
-        },
-      ]);
     };
     const triggerWarning = async () => {
       await logPhish("No Nonce");

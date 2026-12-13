@@ -3,7 +3,6 @@ import { FireMember } from "@fire/lib/extensions/guildmember";
 import { FireMessage } from "@fire/lib/extensions/message";
 import { FireUser } from "@fire/lib/extensions/user";
 import Quote from "@fire/src/commands/Utilities/quote";
-import centra from "centra";
 import { Snowflake } from "discord-api-types/globals";
 import {
   CategoryChannel,
@@ -148,34 +147,14 @@ export const guildPreviewConverter = async (
     !preview.features.includes("DISCOVERABLE") &&
     !message.author.isSuperuser()
   ) {
-    if (!message.client.manager.ws?.open || !message.client.manager.REST_HOST) {
-      const member = await message.client.req
-        .guilds(preview.id)
-        .members(message.author.id)
-        .get()
-        .catch(() => {});
-      if (member) return preview;
-      if (!silent) await message.error("PREVIEW_NOT_DISCOVERABLE");
-      return null;
-    }
-    let isPublic = false;
-    const publicGuildsReq = await centra(
-      `${message.client.manager.REST_HOST}/v2/public/${preview.id}`
-    )
-      .header("User-Agent", message.client.manager.ua)
-      .header("Authorization", process.env.WS_AUTH)
-      .send();
-    isPublic = publicGuildsReq.statusCode == 202;
-    if (!isPublic) {
-      const member = await message.client.req
-        .guilds(preview.id)
-        .members(message.author.id)
-        .get()
-        .catch(() => {});
-      if (member) return preview;
-      if (!silent) await message.error("PREVIEW_NOT_DISCOVERABLE");
-      return null;
-    }
+    const member = await message.client.req
+      .guilds(preview.id)
+      .members(message.author.id)
+      .get()
+      .catch(() => {});
+    if (member) return preview;
+    if (!silent) await message.error("PREVIEW_NOT_DISCOVERABLE");
+    return null;
   }
 
   return preview;

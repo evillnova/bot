@@ -1,11 +1,7 @@
 import { FireGuild } from "@fire/lib/extensions/guild";
 import { FireMember } from "@fire/lib/extensions/guildmember";
-import { DiscoveryUpdateOp } from "@fire/lib/interfaces/stats";
 import { ActionLogTypes, constants } from "@fire/lib/util/constants";
 import { Listener } from "@fire/lib/util/listener";
-import { Message } from "@fire/lib/ws/Message";
-import { EventType } from "@fire/lib/ws/util/constants";
-import { MessageUtil } from "@fire/lib/ws/util/MessageUtil";
 import { MessageEmbed } from "discord.js";
 
 export default class GuildUpdate extends Listener {
@@ -19,39 +15,6 @@ export default class GuildUpdate extends Listener {
   async exec(before: FireGuild, after: FireGuild) {
     if (after.deleted) return;
 
-    const discoveryChanges =
-      before.name != after.name ||
-      before.icon != after.icon ||
-      before.splash != after.splash ||
-      before.discoverySplash != after.discoverySplash ||
-      before.features.length != after.features.length;
-
-    if (discoveryChanges && after.isPublic() && this.client.manager.ws?.open)
-      // send discovery update
-      this.client.manager.ws?.send(
-        MessageUtil.encode(
-          new Message(EventType.DISCOVERY_UPDATE, {
-            op: DiscoveryUpdateOp.ADD_OR_SYNC,
-            guilds: [after.getDiscoverableData()],
-          })
-        )
-      );
-    // below can check for changes like disabling invites (which adds the INVITES_DISABLED feature)
-    else if (
-      discoveryChanges &&
-      !after.isPublic() &&
-      this.client.manager.ws?.open
-    )
-      // send discovery delete
-      this.client.manager.ws?.send(
-        MessageUtil.encode(
-          new Message(EventType.DISCOVERY_UPDATE, {
-            op: DiscoveryUpdateOp.REMOVE,
-            guilds: [{ id: after.id }],
-          })
-        )
-      );
-
     const basicInfoChanges =
       before.name != after.name ||
       before.icon != after.icon ||
@@ -59,20 +22,6 @@ export default class GuildUpdate extends Listener {
       before.ownerId != after.ownerId ||
       before.features.length != after.features.length ||
       before.vanityURLCode != after.vanityURLCode;
-    if (basicInfoChanges)
-      this.client.manager.ws?.send(
-        MessageUtil.encode(
-          new Message(EventType.GUILD_BASIC_INFO_UPDATE, {
-            id: after.id,
-            name: after.name,
-            icon: after.icon,
-            banner: after.banner,
-            ownerId: after.ownerId,
-            features: after.features,
-            vanity: after.vanityURLCode,
-          })
-        )
-      );
 
     const notableChanges =
       before.name != after.name ||

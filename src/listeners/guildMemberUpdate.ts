@@ -8,9 +8,6 @@ import {
   ModLogTypes,
 } from "@fire/lib/util/constants";
 import { Listener } from "@fire/lib/util/listener";
-import { Message } from "@fire/lib/ws/Message";
-import { EventType } from "@fire/lib/ws/util/constants";
-import { MessageUtil } from "@fire/lib/ws/util/MessageUtil";
 import RolePersist from "@fire/src/commands/Premium/rolepersist";
 import { Snowflake } from "discord-api-types/globals";
 import {
@@ -36,132 +33,16 @@ export default class GuildMemberUpdate extends Listener {
   async exec(oldMember: FireMember, newMember: FireMember) {
     if (newMember.deleted) return;
 
-    // If it's the bot which got updated
-    // we'll resend GUILD_CREATE to update the member data
-    // since it just overwrites any existing data
     if (newMember.id == this.client.user.id) {
       // we need to force fetch for certain fields (e.g. banner)
       await newMember.fetch().catch(() => {});
-
-      this.client.manager.ws?.send(
-        MessageUtil.encode(
-          new Message(EventType.GUILD_CREATE, {
-            id: newMember.guild.id,
-            name: newMember.guild.name,
-            icon: newMember.guild.icon,
-            vanity: newMember.guild.vanityURLCode,
-            member: newMember.toAPIMemberJSON(),
-          })
-        )
-      );
     }
-
-    // we send guild update on member update because permissions may change
-    // and that is included in RESTAPIPartialCurrentUserGuild
-    if (this.client.manager.state.subscribed.includes(newMember.id))
-      this.client.manager.ws?.send(
-        MessageUtil.encode(
-          new Message(EventType.SUBSCRIBED_GUILD_UPDATE, {
-            id: newMember.id,
-            guild: {
-              id: newMember.guild.id,
-              name: newMember.guild.name,
-              icon: newMember.guild.icon,
-              banner: newMember.guild.banner,
-              owner: newMember.guild.ownerId == newMember.id,
-              features: newMember.guild.features,
-              permissions: newMember.permissions.bitfield.toString(),
-              approximate_member_count: newMember.guild.memberCount,
-              approximate_presence_count:
-                newMember.guild.approximatePresenceCount ?? 2,
-            } as RESTAPIPartialCurrentUserGuild,
-          })
-        )
-      );
 
     // Both of these will check permissions & whether
     // dehoist/decancer is enabled so no need for checks here
     newMember.dehoistAndDecancer();
 
-    if (newMember.guild?.id == this.client.config.fireGuildId) {
-      if (newMember.settings?.has("premium.coupon")) {
-        let deleted: Awaited<
-            ReturnType<typeof this.client.util.deleteSpecialCoupon>
-          >,
-          updated: Awaited<
-            ReturnType<typeof this.client.util.updateSpecialCoupon>
-          >;
-        const currentCoupon =
-          newMember.settings.get<CouponType>("premium.coupon");
-        const newCoupon =
-          this.client.util.getSpecialCouponEligibility(newMember);
-        if (!newCoupon)
-          deleted = await this.client.util.deleteSpecialCoupon(newMember);
-        // we only want to update if there's an existing coupon
-        else if (currentCoupon && currentCoupon != newCoupon) {
-          updated = await this.client.util.updateSpecialCoupon(newMember);
-          if (updated && updated.success)
-            await newMember
-              .send({
-                content: newMember.language.get(
-                  "reused" in updated
-                    ? "DISCOUNT_UPDATED_REUSED"
-                    : "DISCOUNT_UPDATED",
-                  updated
-                ),
-              })
-              .catch(() => {});
-          // need to explicitly check for false due so the types are correct
-          else if (updated && updated.success == false)
-            this.client.sentry.captureEvent({
-              level: "error",
-              message: "Failed to update premium special coupon",
-              user: {
-                id: newMember.id,
-                username: newMember.user.toString(),
-              },
-              tags: {
-                currentCouponType:
-                  newMember.settings.get<CouponType>("premium.coupon"),
-                newCouponType: newCoupon,
-                reason: updated.reason,
-              },
-            });
-        }
 
-        if (!newCoupon && deleted && deleted.success == false)
-          this.client.sentry.captureEvent({
-            level: "error",
-            message: "Failed to delete premium special coupon",
-            user: {
-              id: newMember.id,
-              username: newMember.user.toString(),
-            },
-            tags: {
-              couponType: newMember.settings.get<CouponType>("premium.coupon"),
-              reason: deleted.reason,
-            },
-          });
-        else if (
-          currentCoupon != newCoupon &&
-          updated &&
-          updated.success == false
-        )
-          this.client.sentry.captureEvent({
-            level: "error",
-            message: "Failed to update premium special coupon",
-            user: {
-              id: newMember.id,
-              username: newMember.user.toString(),
-            },
-            tags: {
-              currentCouponType:
-                newMember.settings.get<CouponType>("premium.coupon"),
-              newCouponType: newCoupon,
-            },
-          });
-      }
-    }
 
     if (
       newMember.guild.mutes.has(newMember.id) &&
@@ -193,22 +74,6 @@ export default class GuildMemberUpdate extends Listener {
       // ignore non-new members (here longer than a month), less likely to be a result of spam/sus activity
       newMember.joinedTimestamp > now - 2_629_746_000
     ) {
-      this.client.manager.writeToInflux([
-        {
-          measurement: "unusual_dm_activity",
-          tags: {
-            guild_id: newMember.guild.id,
-            user_id: newMember.id,
-          },
-          fields: {
-            unusual_dm_activity_until:
-              newMember.unusualDMActivityUntilTimestamp ?? 0,
-            guild: `${newMember.guild} (${newMember.guild.id})`,
-            user: `${newMember.user} (${newMember.id})`,
-            joinedAt: newMember.joinedTimestamp,
-          },
-        },
-      ]);
       await newMember.bean(
         `Sent excessive DMs to non-friend server members in the last 24 hours, flagged until ${Formatters.time(
           newMember.unusualDMActivityUntil,
@@ -226,22 +91,6 @@ export default class GuildMemberUpdate extends Listener {
       newMember.unusualDMActivityUntilTimestamp > now &&
       newMember.unusualDMActivityUntilTimestamp - 86_400_000 > now - 60_000
     ) {
-      this.client.manager.writeToInflux([
-        {
-          measurement: "unusual_dm_activity",
-          tags: {
-            guild_id: newMember.guild.id,
-            user_id: newMember.id,
-          },
-          fields: {
-            unusual_dm_activity_until:
-              newMember.unusualDMActivityUntilTimestamp ?? 0,
-            guild: `${newMember.guild} (${newMember.guild.id})`,
-            user: `${newMember.user} (${newMember.id})`,
-            joinedAt: newMember.joinedTimestamp,
-          },
-        },
-      ]);
       await newMember.createModLogEntry(
         newMember.guild.members.me as FireMember,
         ModLogTypes.UNUSUAL_DM_ACTIVITY,

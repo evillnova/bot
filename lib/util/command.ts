@@ -37,9 +37,6 @@ import { FireMember } from "../extensions/guildmember";
 import { FireMessage } from "../extensions/message";
 import { FireUser } from "../extensions/user";
 import { FireAPIApplicationCommand } from "../interfaces/interactions";
-import { Message } from "../ws/Message";
-import { MessageUtil } from "../ws/util/MessageUtil";
-import { EventType } from "../ws/util/constants";
 import { SlashArgumentTypeCaster } from "./commandhandler";
 import { UseExec, UseRun } from "./constants";
 import { Language } from "./language";
@@ -289,28 +286,12 @@ export class Command extends AkairoCommand {
     // likely loading on startup so we
     // return as we'll fresh on ready
     if (!this.client.readyAt) return;
-    this.client.manager.ws?.send(
-      MessageUtil.encode(
-        new Message(
-          EventType.REFRESH_COMMANDS,
-          this.client.util.getCommandsV2()
-        )
-      )
-    );
   }
 
   async unload(): Promise<any> {
     // likely loading on startup so we
     // return as we'll fresh on ready
     if (!this.client.readyAt) return;
-    this.client.manager.ws?.send(
-      MessageUtil.encode(
-        new Message(
-          EventType.REFRESH_COMMANDS,
-          this.client.util.getCommandsV2()
-        )
-      )
-    );
   }
 
   async autocomplete(
@@ -824,17 +805,6 @@ export class Command extends AkairoCommand {
         }
       }
     }
-    this.client.manager.ws?.send(
-      MessageUtil.encode(
-        new Message(EventType.REFRESH_SLASH_COMMAND_IDS, {
-          commands: this.client.commandHandler.modules.map((command) => ({
-            id: command.id,
-            slashId: command.slashId,
-            slashIds: command.slashIds,
-          })),
-        })
-      )
-    );
     return commands;
   }
 

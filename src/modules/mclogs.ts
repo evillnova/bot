@@ -496,35 +496,6 @@ export default class MCLogs extends Module {
       hasteRaw = new URL(mclogsRes.paste);
       hasteRaw.pathname = `/raw${hasteRaw.pathname}`;
     }
-    if (
-      !message.author.settings.get<boolean>("mclogs.analytics_opt_out", false)
-    )
-      this.client.manager.writeToInflux([
-        {
-          measurement: "mclogs",
-          tags: {
-            type: "upload",
-            user_id: message.author.id,
-            cluster: this.client.manager.id.toString(),
-            shard: message.shard.toString(),
-          },
-          fields: {
-            guild: message.guild
-              ? `${message.guild?.name} (${message.guildId})`
-              : message.channel.type == "DM"
-                ? "DM"
-                : "Unknown",
-            user: `${message.author} (${message.author.id})`,
-            haste: haste ? haste.toString() : "",
-            log_type: mclogsRes.logType ?? "",
-            loader: mclogsRes.client.loader ?? "",
-            loader_version: mclogsRes.client.loaderVersion ?? "",
-            mc_version: mclogsRes.client.mcVersion ?? "",
-            raw: hasteRaw ? hasteRaw.toString() : "",
-            source: match,
-          },
-        },
-      ]);
 
     if (haste && !(message instanceof ApplicationCommandMessage))
       message.delete().catch(() => {});

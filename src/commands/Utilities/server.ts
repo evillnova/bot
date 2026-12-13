@@ -444,28 +444,7 @@ export default class GuildCommand extends Command {
         // sentry ref: FIRE-CJ4
       );
 
-    if (command.author.isSuperuser() && this.client.manager.REST_HOST) {
-      // we make a request so we can get the cluster id too
-      const shardReq: ShardInfo = await (
-        await centra(`${this.client.manager.REST_HOST}/v1/shard/${guild.id}`)
-          .header("User-Agent", this.client.manager.ua)
-          .send()
-      )
-        .json()
-        .catch(() => ({ shardId: -1, clusterId: -1 }));
-      if (shardReq.shardId != -1)
-        embed.addFields({
-          name: command.language.get("SHARD"),
-          value: shardReq.shardId.toString(),
-          inline: true,
-        });
-      if (shardReq.clusterId != -1)
-        embed.addFields({
-          name: command.language.get("CLUSTER"),
-          value: shardReq.clusterId.toString(),
-          inline: true,
-        });
-    }
+
 
     if (guild instanceof FireGuild && guild.profile?.tag)
       embed.setImage(

@@ -151,7 +151,7 @@ const websiteDomain = {
   production: "getfire.bot",
   staging: "staging.getfire.bot",
   development: "local.getfire.bot",
-}[process.env.NODE_ENV];
+}[process.env.NODE_ENV ?? "production"];
 
 const botName = {
   production: "Fire",

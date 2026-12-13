@@ -37,7 +37,6 @@ import {
 import { parseWithUserTimezone } from "../arguments/time";
 import LinkfilterToggle from "../commands/Configuration/linkfilter-toggle";
 import LoggingConfig from "../commands/Configuration/logging-configure";
-import Google from "../commands/Fun/google";
 import Appeals, {
   AppealFormDropdownItem,
   AppealFormFileUploadItem,
@@ -164,66 +163,7 @@ export default class Select extends Listener {
         });
     }
 
-    if (select.customId == `google:${select.author.id}`) {
-      await select.channel.update({
-        components: [
-          new MessageActionRow().addComponents(
-            new MessageButton()
-              .setStyle("SECONDARY")
-              .setLabel(select.language.get("GOOGLE_LOADING"))
-              .setCustomId("google_loading")
-              .setEmoji("769207087674032129")
-              .setDisabled(true)
-          ),
-        ],
-      });
-      const query = select.values[0];
-      const google = this.client.getCommand("google") as Google;
-      const assist = await google.sendAssistantQuery(select, query);
-      if (!assist) {
-        return await select.edit({
-          content: select.language.get("GOOGLE_ERROR_UNKNOWN"),
-          components: [],
-          attachments: [],
-        });
-      } else if (assist.success == false)
-        return await select.edit({
-          content: select.language.has(`GOOGLE_ERROR_${assist.error}`)
-            ? select.language.get(`GOOGLE_ERROR_${assist.error}`)
-            : select.language.get("GOOGLE_ERROR_UNKNOWN"),
-          components: [],
-          attachments: [],
-        });
-      let components = [],
-        files = [];
-      if (assist.response.suggestions?.length)
-        components.push(
-          new MessageActionRow().addComponents(
-            new MessageSelectMenu()
-              .setCustomId(`!google:${select.author.id}`)
-              .setPlaceholder(select.language.get("GOOGLE_SUGGESTIONS"))
-              .setOptions(
-                assist.response.suggestions.map((suggestion) => ({
-                  label: suggestion,
-                  value: suggestion,
-                }))
-              )
-              .setMinValues(1)
-              .setMaxValues(1)
-          )
-        );
-      if (assist.response.screenshot?.success == true) {
-        const screenshot = Buffer.from(assist.response.screenshot.image.data);
-        files.push({ attachment: screenshot, name: "google.png" });
-      }
-      return await select.edit({
-        content: !files.length
-          ? select.language.get("GOOGLE_NO_RESPONSE")
-          : undefined,
-        files,
-        components,
-      });
-    }
+
 
     if (select.customId.startsWith(`snooze:${select.author.id}:`)) {
       const isContext = select.customId.endsWith(":context");

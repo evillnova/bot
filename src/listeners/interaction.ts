@@ -78,38 +78,6 @@ export default class InteractionListener extends Listener {
         interaction.isAutocomplete();
       const useCustomId =
         interaction.isMessageComponent() || interaction.isModalSubmit();
-      this.client.manager.writeToInflux([
-        {
-          measurement: "commands",
-          tags: {
-            type: "blocked",
-            command: useCommandName
-              ? // tsc yells without changing to an impl of Interaction for some reason
-                // even though if useCommandName is true, interaction has a commandName property
-                (interaction as CommandInteraction).commandName
-              : useCustomId
-                ? (interaction as MessageComponentInteraction).customId
-                : "unknown",
-            cluster: this.client.manager.id.toString(),
-            shard: getShard(interaction).id.toString(),
-            user_id: interaction.user.id, // easier to query tag
-            guild_id: interaction.guildId ?? "N/A",
-          },
-          fields: {
-            type: "blocked",
-            command: useCommandName
-              ? (interaction as CommandInteraction).commandName
-              : useCustomId
-                ? (interaction as MessageComponentInteraction).customId
-                : "unknown",
-            // TODO: possibly rename to "source" rather than guild?
-            guild: getSource(interaction),
-            user: `${interaction.user} (${interaction.user.id})`,
-            message_id: interaction.id,
-            reason: "blacklist",
-          },
-        },
-      ]);
       return;
     }
     const point: IPoint = {
@@ -141,7 +109,6 @@ export default class InteractionListener extends Listener {
       point.fields.context = interaction.targetType;
       point.fields.target_id = interaction.targetId;
     }
-    this.client.manager.writeToInflux([point]);
     if (interaction.isCommand())
       return await this.handleApplicationCommand(
         interaction as CommandInteraction

@@ -5,9 +5,6 @@ import { constants } from "@fire/lib/util/constants";
 import { GuildTagManager } from "@fire/lib/util/guildtagmanager";
 import { LanguageKeys } from "@fire/lib/util/language";
 import { Listener } from "@fire/lib/util/listener";
-import { Message } from "@fire/lib/ws/Message";
-import { EventType } from "@fire/lib/ws/util/constants";
-import { MessageUtil } from "@fire/lib/ws/util/MessageUtil";
 import centra from "centra";
 import { casual } from "chrono-node";
 import { Snowflake } from "discord-api-types/globals";
@@ -256,28 +253,6 @@ export default class Modal extends Listener {
           components: modal.message.components,
         });
 
-        // We first send a delete with the original timestamp (or same if unchanged)
-        this.client.manager?.ws.send(
-          MessageUtil.encode(
-            new Message(EventType.REMINDER_DELETE, {
-              user: userId,
-              timestamp: +timestamp,
-            })
-          )
-        );
-
-        // and then we send a create with the new data
-        this.client.manager?.ws.send(
-          MessageUtil.encode(
-            new Message(EventType.REMINDER_CREATE, {
-              user: userId,
-              text: modalValues.text,
-              link: reminder.link,
-              timestamp: +modalValues.time,
-            })
-          )
-        );
-
         return await modal.success("REMINDERS_EDIT_SUCCESS", {
           time: Formatters.time(modalValues.time, "R"),
           // 1850 chars should be enough to not clash with the rest of the content
@@ -321,107 +296,8 @@ export default class Modal extends Listener {
     }
 
     if (modal.customId.startsWith("mclogscan:solution:")) {
-      await modal.channel.ack();
-      modal.flags = 64; // make messages ephemeral
-      const enUS = this.client.getLanguage("en-US");
-      const url = "https://" + modal.customId.slice(19);
-
-      if (!this.client.manager.REST_HOST)
-        return await modal.error("ERROR_CONTACT_SUPPORT");
-
-      const logInfoReq = await centra(
-        `${this.client.manager.REST_HOST}/v2/minecraft/logs`,
-        "POST"
-      )
-        .header("User-Agent", this.client.manager.ua)
-        .header("Authorization", process.env.WS_AUTH)
-        .body({ url }, "json")
-        .send();
-      if (logInfoReq.statusCode != 200)
-        return await modal.error("MINECRAFT_LOGSCAN_SOLUTION_MODAL_NO_INFO");
-      const logInfo = (await logInfoReq.json()) as MinecraftLogInfo;
-
-      const infoEmbed = new MessageEmbed()
-        .setTitle(enUS.get("MINECRAFT_LOGSCAN_SOLUTION_EMBED_TITLE"))
-        .setAuthor({
-          name: `${modal.author.globalName} (${modal.author.id})`,
-          iconURL: modal.author.displayAvatarURL({
-            size: 2048,
-            format: "png",
-            dynamic: true,
-          }),
-        })
-        .setURL(url)
-        .setDescription(
-          enUS.get(
-            logInfo.loader && logInfo.mcVersion
-              ? "MINECRAFT_LOGSCAN_SOLUTION_LOG_INFO_FULL"
-              : logInfo.mcVersion
-                ? "MINECRAFT_LOGSCAN_SOLUTION_LOG_INFO_NO_LOADER"
-                : "MINECRAFT_LOGSCAN_SOLUTION_LOG_INFO_BASIC",
-            {
-              user: logInfo.user,
-              loader: logInfo.loader,
-              version: logInfo.loaderVersion,
-              minecraft: logInfo.mcVersion,
-            }
-          )
-        )
-        .addFields(
-          [
-            logInfo.solutions.length
-              ? {
-                  name: enUS.get("MC_LOG_POSSIBLE_SOLUTIONS"),
-                  value: logInfo.solutions.join("\n"),
-                }
-              : undefined,
-            logInfo.recommendations.length
-              ? {
-                  name: enUS.get("MC_LOG_RECOMMENDATIONS"),
-                  value: logInfo.recommendations.join("\n"),
-                }
-              : undefined,
-            {
-              name: enUS.get("GUILD"),
-              value: logInfo.guild,
-            },
-            {
-              name: enUS.get("MODS"),
-              value: logInfo.mods.length.toLocaleString(enUS.id),
-            },
-            {
-              name: enUS.get("PROFILE"),
-              value: logInfo.profile.ign
-                ? `${logInfo.profile.ign} (${logInfo.profile.uuid})`
-                : "N/A",
-            },
-          ].filter((f) => !!f)
-        )
-        .setFooter({
-          text: enUS.get("MINECRAFT_LOGSCAN_SOLUTION_EMBED_FOOTER"),
-        })
-        .setTimestamp(new Date(logInfo.scannedAt));
-      const solutionEmbed = new MessageEmbed().addFields([
-        {
-          name: enUS.get("MINECRAFT_LOGSCAN_SOLUTION_MODAL_DESC_LABEL"),
-          value: modal.getTextInputValue("description"),
-        },
-        {
-          name: enUS.get("MINECRAFT_LOGSCAN_SOLUTION_MODAL_SOLUTION_LABEL"),
-          value: modal.getTextInputValue("solution"),
-        },
-      ]);
-
-      const messageReq = await this.client.req
-        .channels("1148234164315893792")
-        .messages.post({
-          data: {
-            embeds: [infoEmbed.toJSON(), solutionEmbed.toJSON()],
-          },
-        })
-        .catch(() => {});
-      if (!messageReq) return await modal.error("ERROR_CONTACT_SUPPORT");
-      else return await modal.success("MINECRAFT_LOGSCAN_SOLUTION_SUBMITTED");
+      modal.flags = 64;
+      return await modal.error("MINECRAFT_LOGSCAN_SOLUTION_MODAL_NO_INFO");
     }
 
     if (modal.customId == "appeals:setNotBefore") {
@@ -1321,96 +1197,7 @@ export default class Modal extends Listener {
       return await modal.success("APPEALS_MODAL_PREVIEW_SUBMIT");
     } else if (modal.customId.startsWith("appeal:submit:")) {
       modal.flags = 64;
-      await modal.channel.ack().catch(() => {});
-
-      const appealId = modal.customId.slice(14) as string;
-
-      const body: {
-        values: (string | readonly string[])[];
-        attachments: {
-          url: string;
-          fileId: string;
-          originalName: string;
-          contentType: string;
-        }[];
-      } = { values: [], attachments: [] };
-
-      for (const component of modal.components) {
-        if (component.type != ComponentType.Label) continue;
-        const data = component.component;
-        switch (data.type) {
-          case ComponentType.StringSelect: {
-            body.values.push(data.values);
-            break;
-          }
-          case ComponentType.TextInput: {
-            body.values.push(data.value);
-            break;
-          }
-          case ComponentType.FileUpload: {
-            const sizeLimit = 8 * 1024 * 1024;
-            const attachments = modal.getUploadedFiles(data.customId);
-            for (const attachment of attachments.values()) {
-              if (attachment.size > sizeLimit)
-                return await modal.error("APPEALS_SUBMIT_FILE_TOO_LARGE", {
-                  filename: attachment.name,
-                });
-              if (
-                !attachment.contentType.startsWith("text/") &&
-                !attachment.contentType.startsWith("image/") &&
-                !attachment.contentType.startsWith("video/")
-              )
-                return await modal.error("APPEALS_SUBMIT_FILE_TYPE_INVALID", {
-                  filename: attachment.name,
-                });
-            }
-            body.values.push(data.attachments.map((attach) => attach.url));
-            body.attachments.push(
-              ...data.attachments.map((attach) => ({
-                url: attach.url,
-                fileId: attach.id,
-                originalName: attach.name,
-                contentType: attach.contentType,
-              }))
-            );
-            break;
-          }
-          case ComponentType.Checkbox: {
-            body.values.push((data.value ?? false).toString());
-            break;
-          }
-          case ComponentType.CheckboxGroup: {
-            body.values.push(data.values);
-            break;
-          }
-          case ComponentType.RadioGroup: {
-            body.values.push(data.value);
-            break;
-          }
-        }
-      }
-
-      const submitRequest = await centra(
-        `${this.client.manager.REST_HOST}/v2/admin/appeals/${appealId}/submit`,
-        "post"
-      )
-        .body(body, "json")
-        .header("User-Agent", this.client.manager.ua)
-        .header("Authorization", process.env.WS_AUTH)
-        .send()
-        .catch(() => {});
-      if (!submitRequest)
-        return await modal.error("APPEALS_SUBMIT_REQUEST_FAILED");
-      else if (submitRequest.statusCode != 201) {
-        const response = (await submitRequest.json().catch(() => ({
-          success: false,
-          error: "APPEALS_SUBMIT_REQUEST_FAILED",
-          code: 500,
-        }))) as { success: boolean; error: LanguageKeys; code: number };
-        if (modal.language.has(response.error))
-          return await modal.error(response.error);
-        else return await modal.error("APPEALS_SUBMIT_REQUEST_FAILED");
-      } else return await modal.success("APPEALS_SUBMIT_SUCCESS");
+      return await modal.error("APPEALS_SUBMIT_REQUEST_FAILED");
     }
   }
 }

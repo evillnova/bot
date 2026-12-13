@@ -17,34 +17,6 @@ export default class MissingPermissions extends Listener {
     type: "client" | "user",
     missing: PermissionString[]
   ) {
-    this.client.manager.writeToInflux([
-      {
-        measurement: "commands",
-        tags: {
-          type: "permissions",
-          command: command.id,
-          cluster: this.client.manager.id.toString(),
-          shard: message.shard.toString() ?? "0",
-          user_id: message.author.id, // easier to query tag
-          guild_id: message.guildId ?? "N/A",
-        },
-        fields: {
-          type: "permissions",
-          command: command.id,
-          missing_type: type,
-          // TODO: possibly rename to "source" rather than guild?
-          guild: message.source,
-          user: `${message.author} (${message.author.id})`,
-          message_id: message.id,
-          missing: missing.join(", "),
-          has:
-            type == "client"
-              ? (message.guild?.members.me.permissions.toArray().join(", ") ??
-                "")
-              : (message.member?.permissions.toArray().join(", ") ?? ""),
-        },
-      },
-    ]);
 
     const cleanPermissions = missing
       .map((name) =>

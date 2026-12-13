@@ -3,7 +3,6 @@ import { FireMessage } from "@fire/lib/extensions/message";
 import { Command } from "@fire/lib/util/command";
 import { constants, titleCase } from "@fire/lib/util/constants";
 import { Language } from "@fire/lib/util/language";
-import VanityURLs from "@fire/src/modules/vanityurls";
 import { PermissionFlagsBits } from "discord-api-types/v9";
 import {
   CommandInteractionOption,
@@ -74,13 +73,7 @@ export default class Help extends Command {
         return commands.size > 0;
       });
     let components: MessageActionRow[] = null;
-    let supportInvite = constants.url.support;
-    const vanityurls = this.client.getModule("vanityurls") as VanityURLs;
-    if (vanityurls) {
-      const supportVanity = await vanityurls.getVanity("fire").catch(() => {});
-      if (supportVanity && supportVanity.invite)
-        supportInvite = `https://discord.gg/${supportVanity.invite}`;
-    }
+    const supportInvite = constants.url.support;
     components = [
       new MessageActionRow().addComponents([
         new MessageSelectMenu()

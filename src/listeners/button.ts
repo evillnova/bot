@@ -8,9 +8,6 @@ import { FireUser } from "@fire/lib/extensions/user";
 import { constants, titleCase } from "@fire/lib/util/constants";
 import { GuildTagManager } from "@fire/lib/util/guildtagmanager";
 import { Listener } from "@fire/lib/util/listener";
-import { Message } from "@fire/lib/ws/Message";
-import { MessageUtil } from "@fire/lib/ws/util/MessageUtil";
-import { EventType } from "@fire/lib/ws/util/constants";
 import centra from "centra";
 import { Snowflake } from "discord-api-types/globals";
 import { PermissionFlagsBits } from "discord-api-types/v9";
@@ -40,7 +37,6 @@ import {
   TextInputStyles,
 } from "discord.js/typings/enums";
 import Anti from "../commands/Configuration/anti";
-import Google from "../commands/Fun/google";
 import Appeals, {
   AppealFormCheckboxGroupItem,
   AppealFormDropdownItem,
@@ -2566,30 +2562,7 @@ Please choose accurately as it will allow us to help you as quick as possible! â
       );
     }
 
-    if (
-      button.customId == "googleauth" &&
-      button.author.hasExperiment("google_auth", "user")
-    ) {
-      button.flags = 64;
-      await button.channel.ack();
-      const google = this.client.getCommand("google") as Google;
-      const auth = await google.getAssistantAuthUrl(button);
-      if (!auth) return await button.error("GOOGLE_AUTH_ERROR");
-      else if (auth.success == false)
-        return await button.error(`GOOGLE_AUTH_ERROR_${auth.error}`);
-      else
-        return await button.send("GOOGLE_AUTH_LEARN_AND_LINK", {
-          components: [
-            new MessageActionRow().addComponents(
-              new MessageButton()
-                .setStyle("LINK")
-                .setLabel(button.language.get("GOOGLE_AUTH_BUTTON_LABEL"))
-                .setURL(auth.url)
-                .setEmoji("769207087674032129")
-            ),
-          ],
-        });
-    } else if (button.customId == "googleauthn't") {
+ else if (button.customId == "googleauthn't") {
       button.flags = 64;
       await button.channel.ack();
       const authnot = await button.author.settings.set(
@@ -2719,27 +2692,6 @@ Please choose accurately as it will allow us to help you as quick as possible! â
       if (!updated || updated.status != "UPDATE 1")
         return await button.error("REMINDERS_EDIT_FAILED");
       else {
-        // We first send a delete with the original timestamp (or same if unchanged)
-        this.client.manager?.ws.send(
-          MessageUtil.encode(
-            new Message(EventType.REMINDER_DELETE, {
-              user: userId,
-              timestamp,
-            })
-          )
-        );
-
-        // and then we send a create with the new data
-        this.client.manager?.ws.send(
-          MessageUtil.encode(
-            new Message(EventType.REMINDER_CREATE, {
-              user: userId,
-              text: display.content,
-              link: updated.rows?.[0]?.[0] ?? button.message.url,
-              timestamp,
-            })
-          )
-        );
 
         return await button.channel.update({
           components: [

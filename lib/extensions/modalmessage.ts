@@ -140,7 +140,7 @@ export class ModalMessage {
   }
 
   get premium() {
-    return this.entitlements.some((entitlement) => entitlement.isActive());
+    return process.env.PREMIUM != "false";
   }
 
   get ephemeral() {

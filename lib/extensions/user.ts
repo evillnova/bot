@@ -1,8 +1,5 @@
 import { Fire } from "@fire/lib/Fire";
 import { UserSettings } from "@fire/lib/util/settings";
-import { Message } from "@fire/lib/ws/Message";
-import { MessageUtil } from "@fire/lib/ws/util/MessageUtil";
-import { EventType } from "@fire/lib/ws/util/constants";
 import {
   DMChannel,
   MessageEmbed,
@@ -138,8 +135,6 @@ export class FireUser extends User {
     why: string,
     link: string
   ) {
-    if (!this.client.manager.ws?.open)
-      return process.env.NODE_ENV == "development";
     const timestamp = +when;
     if (
       isNaN(timestamp) ||
@@ -164,16 +159,6 @@ export class FireUser extends User {
       )
       .catch(() => {});
     if (!reminder) return false;
-    this.client.manager?.ws.send(
-      MessageUtil.encode(
-        new Message(EventType.REMINDER_CREATE, {
-          user: this.id,
-          text: why,
-          link,
-          timestamp,
-        })
-      )
-    );
     return true;
   }
 
@@ -188,14 +173,6 @@ export class FireUser extends User {
       ])
       .catch(() => false);
     if (typeof deleted == "boolean" && !deleted) return false;
-    this.client.manager?.ws.send(
-      MessageUtil.encode(
-        new Message(EventType.REMINDER_DELETE, {
-          user: this.id,
-          timestamp,
-        })
-      )
-    );
     return true;
   }
 

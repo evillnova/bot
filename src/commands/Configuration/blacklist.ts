@@ -4,9 +4,6 @@ import { FireUser } from "@fire/lib/extensions/user";
 import { Command } from "@fire/lib/util/command";
 import { ModLogTypes, ModLogTypeString } from "@fire/lib/util/constants";
 import { Language } from "@fire/lib/util/language";
-import { Message } from "@fire/lib/ws/Message";
-import { MessageUtil } from "@fire/lib/ws/util/MessageUtil";
-import { EventType } from "@fire/lib/ws/util/constants";
 import { PermissionFlagsBits } from "discord-api-types/v9";
 import { MessageEmbed } from "discord.js";
 
@@ -83,19 +80,6 @@ export default class Blacklist extends Command {
   ) {
     if (this.client.util.isBlacklisted(args.user)) {
       const unblacklisted = await args.user.unblacklist();
-      if (this.client.manager.ws && unblacklisted)
-        this.client.manager.ws.send(
-          MessageUtil.encode(
-            new Message(EventType.ADMIN_ACTION, {
-              user: `${command.author} (${command.author.id})`,
-              user_id: command.author.id,
-              // TODO: possibly rename to "source" rather than guild?
-              guild: command.source,
-              shard: command.shard,
-              action: `${args.user} (${args.user.id}) was unblacklisted`,
-            })
-          )
-        );
       return unblacklisted
         ? await command.success("UNBLACKLIST_SUCCESS", {
             user: args.user.toString(),
@@ -104,19 +88,6 @@ export default class Blacklist extends Command {
         : await command.error("ERROR_CONTACT_SUPPORT");
     } else {
       const blacklisted = await args.user.blacklist(args.reason);
-      if (this.client.manager.ws && blacklisted)
-        this.client.manager.ws.send(
-          MessageUtil.encode(
-            new Message(EventType.ADMIN_ACTION, {
-              user: `${command.author} (${command.author.id})`,
-              user_id: command.author.id,
-              // TODO: possibly rename to "source" rather than guild?
-              guild: command.source,
-              shard: command.shard,
-              action: `${args.user} (${args.user.id}) was blacklisted`,
-            })
-          )
-        );
       return blacklisted
         ? await command.success("BLACKLIST_SUCCESS", {
             user: args.user.toString(),
