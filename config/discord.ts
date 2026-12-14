@@ -116,8 +116,8 @@ export const discord: ClientOptions = {
     Intents.FLAGS.DIRECT_MESSAGES |
     Intents.FLAGS.GUILD_VOICE_STATES |
     Intents.FLAGS.MESSAGE_CONTENT,
-  presence: {
-    status: "idle",
-    activities: [{ name: "things load...", type: "WATCHING" }],
+    presence: {
+    status: "online",
+    activities: [],
   },
 };
