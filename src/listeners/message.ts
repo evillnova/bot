@@ -228,7 +228,7 @@ export default class Message extends Listener {
       // avoid deleting if the user is explicitly allowed to view the channek
       // (likely temporary channels, e.g. LFG in Essential Mod)
       !(
-        (message.channel as GuildChannel).permissionOverwrites.cache.has(
+        (message.channel as GuildChannel).permissionOverwrites?.cache.has(
           message.author.id
         ) &&
         (message.channel as GuildChannel).permissionOverwrites.cache
